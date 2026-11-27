@@ -1,0 +1,42 @@
+# Single source of truth for every tunable in the pipeline.
+# Changing a value here and running `dvc repro` re-runs every downstream stage.
+
+data:
+  dataset_url: "https://download.tensorflow.org/data/speech_commands_v0.02.tar.gz"
+  raw_dir: "data/raw"
+  keywords: ["yes", "no", "up", "down", "stop", "go", "on", "off"]
+  include_unknown: true
+  include_silence: true
+  samples_per_class: 2500        # cap per class, keeps v1 small and fast
+  val_split: 0.15
+  test_split: 0.15
+  random_seed: 42
+
+features:
+  sample_rate: 16000
+  clip_duration_sec: 1.0
+  n_mels: 32
+  n_fft: 512
+  hop_length: 512                 # -> ~32 time frames for a 1s clip at 16kHz
+  features_dir: "data/features"
+
+model:
+  type: "small_cnn"
+  conv1_filters: 16
+  conv2_filters: 32
+  kernel_size: 3
+  dropout: 0.3
+  num_classes: 10                 # 8 keywords + unknown + silence
+
+train:
+  batch_size: 64
+  epochs: 15
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  device: "cpu"                   # set to "cuda" if a GPU is available
+  checkpoint_dir: "models"
+  mlflow_experiment: "audio-kws"
+
+evaluate:
+  metrics_file: "models/metrics.json"
+  confusion_matrix_file: "models/confusion_matrix.png"

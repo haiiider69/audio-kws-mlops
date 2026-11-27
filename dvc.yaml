@@ -1,0 +1,53 @@
+stages:
+  download_data:
+    cmd: python src/data/download_data.py
+    deps:
+      - src/data/download_data.py
+    params:
+      - data
+    outs:
+      - data/raw/manifest_train.csv
+      - data/raw/manifest_val.csv
+      - data/raw/manifest_test.csv
+
+  extract_features:
+    cmd: python src/features/extract_features.py
+    deps:
+      - src/features/extract_features.py
+      - data/raw/manifest_train.csv
+      - data/raw/manifest_val.csv
+      - data/raw/manifest_test.csv
+    params:
+      - features
+    outs:
+      - data/features/train.npz
+      - data/features/val.npz
+      - data/features/test.npz
+
+  train:
+    cmd: python src/models/train.py
+    deps:
+      - src/models/model.py
+      - src/models/train.py
+      - data/features/train.npz
+      - data/features/val.npz
+    params:
+      - model
+      - train
+    outs:
+      - models/best_model.pt
+
+  evaluate:
+    cmd: python src/models/evaluate.py
+    deps:
+      - src/models/evaluate.py
+      - models/best_model.pt
+      - data/features/test.npz
+    params:
+      - evaluate
+    metrics:
+      - models/metrics.json:
+          cache: false
+    plots:
+      - models/confusion_matrix.png:
+          cache: false

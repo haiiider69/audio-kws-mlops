@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+
+# Data & model artifacts (tracked by DVC, not Git)
+/data/raw/*
+/data/features/*
+/models/*.pt
+!/data/raw/.gitkeep
+!/data/features/.gitkeep
+!/models/.gitkeep
+
+# DVC
+/.dvc/cache
+/.dvc/tmp
+
+# MLflow
+mlruns/
+mlartifacts/
+
+# Prefect
+.prefect/
+
+# Misc
+.DS_Store
+.pytest_cache/
+.coverage
