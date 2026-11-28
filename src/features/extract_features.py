@@ -87,6 +87,7 @@ def process_split(split_name: str, params: dict):
 
 def main():
     params = load_params()
+    np.random.seed(params["data"]["random_seed"])
     for split_name in ["train", "val", "test"]:
         process_split(split_name, params)
 

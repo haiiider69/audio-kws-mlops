@@ -71,13 +71,15 @@ def build_manifest(dataset_root: Path, params: dict) -> pd.DataFrame:
         for w in unknown_wavs:
             rows.append({"filepath": str(w), "label": "unknown"})
 
-    if params["data"]["include_silence"]:
-        bg_dir = dataset_root / "_background_noise_"
+        if params["data"]["include_silence"]:
+            bg_dir = dataset_root / "_background_noise_"
         if bg_dir.exists():
-            # background noise clips are long; downstream feature extraction
-            # will slice them into 1-second "silence" windows
-            for w in bg_dir.glob("*.wav"):
-                rows.append({"filepath": str(w), "label": "silence"})
+            bg_files = list(bg_dir.glob("*.wav"))
+            if bg_files:
+                repeats_per_file = max(1, samples_per_class // len(bg_files))
+                for w in bg_files:
+                    for _ in range(repeats_per_file):
+                        rows.append({"filepath": str(w), "label": "silence"})
 
     return pd.DataFrame(rows)
 

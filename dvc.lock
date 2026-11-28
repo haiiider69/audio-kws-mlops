@@ -5,8 +5,8 @@ stages:
     deps:
     - path: src/data/download_data.py
       hash: md5
-      md5: e99359dd63828f9d4ca485f0a1e5a8eb
-      size: 4454
+      md5: 0b2768d69f3be927ff28e605db0a8181
+      size: 4532
     params:
       params.yaml:
         data:
@@ -31,35 +31,35 @@ stages:
     outs:
     - path: data/raw/manifest_test.csv
       hash: md5
-      md5: 8e0016e4cb7d1b8eebb804167b8db1f9
-      size: 260436
+      md5: 627f37df96646a2cf81ba9068ed65149
+      size: 294635
     - path: data/raw/manifest_train.csv
       hash: md5
-      md5: 7cf6f1e4737b39dd17dee92a600beb27
-      size: 1215764
+      md5: 3c52841ec328ad6ffe9908bdab2459f4
+      size: 1374882
     - path: data/raw/manifest_val.csv
       hash: md5
-      md5: 7c73401a6039ab86a2392ac4750822b1
-      size: 260459
+      md5: 39750043bb299c2c7d311819f7c53d95
+      size: 294562
   extract_features:
     cmd: python src/features/extract_features.py
     deps:
     - path: data/raw/manifest_test.csv
       hash: md5
-      md5: 8e0016e4cb7d1b8eebb804167b8db1f9
-      size: 260436
+      md5: 627f37df96646a2cf81ba9068ed65149
+      size: 294635
     - path: data/raw/manifest_train.csv
       hash: md5
-      md5: 7cf6f1e4737b39dd17dee92a600beb27
-      size: 1215764
+      md5: 3c52841ec328ad6ffe9908bdab2459f4
+      size: 1374882
     - path: data/raw/manifest_val.csv
       hash: md5
-      md5: 7c73401a6039ab86a2392ac4750822b1
-      size: 260459
+      md5: 39750043bb299c2c7d311819f7c53d95
+      size: 294562
     - path: src/features/extract_features.py
       hash: md5
-      md5: 0b5d117eeecbbe6c4229bc753a92d8cd
-      size: 3120
+      md5: 6d9405bdccfc9587f258544efe8e54e6
+      size: 3171
     params:
       params.yaml:
         features:
@@ -72,27 +72,27 @@ stages:
     outs:
     - path: data/features/test.npz
       hash: md5
-      md5: 2cfa20cca10aa51fcd12b7a7f2a61ec9
-      size: 10367677
+      md5: 6e4504bdae601c40c542bea30701aaf2
+      size: 11706943
     - path: data/features/train.npz
       hash: md5
-      md5: 7f1138b93301d9f2dd6bbb1ca7c9afed
-      size: 48672371
+      md5: 9d3a2e03e404d5983a7d60238e0dfaa7
+      size: 54906580
     - path: data/features/val.npz
       hash: md5
-      md5: db62ad8fe15bef24b49c46413790b9c3
-      size: 10443670
+      md5: ec58acf5c3df0103ca382b9173ffb1d0
+      size: 11782565
   train:
     cmd: python -m src.models.train
     deps:
     - path: data/features/train.npz
       hash: md5
-      md5: 7f1138b93301d9f2dd6bbb1ca7c9afed
-      size: 48672371
+      md5: 9d3a2e03e404d5983a7d60238e0dfaa7
+      size: 54906580
     - path: data/features/val.npz
       hash: md5
-      md5: db62ad8fe15bef24b49c46413790b9c3
-      size: 10443670
+      md5: ec58acf5c3df0103ca382b9173ffb1d0
+      size: 11782565
     - path: src/models/model.py
       hash: md5
       md5: 3b382f2f6ca8f0afe4809e41368979f8
@@ -121,7 +121,7 @@ stages:
     outs:
     - path: models/best_model.pt
       hash: md5
-      md5: 9102990e3e0000a86b5c0134237781e2
+      md5: 567add9263af43d448b21471db8d978d
       size: 27253
   evaluate:
     cmd: python -m src.models.evaluate - src/models/evaluate.py - 
@@ -134,9 +134,9 @@ stages:
     outs:
     - path: models/confusion_matrix.png
       hash: md5
-      md5: 207bb55ae861a0ccebf7cbf9c1179ff9
-      size: 25838
+      md5: 6b14c1c5a94fc4a7ffc49705fb118261
+      size: 27085
     - path: models/metrics.json
       hash: md5
-      md5: 41e085686025c48c4daa08574dcab11c
+      md5: b1cd43c3e210981104fe6c1e3707649a
       size: 83
