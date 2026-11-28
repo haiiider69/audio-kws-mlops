@@ -1,0 +1,142 @@
+schema: '2.0'
+stages:
+  download_data:
+    cmd: python src/data/download_data.py
+    deps:
+    - path: src/data/download_data.py
+      hash: md5
+      md5: e99359dd63828f9d4ca485f0a1e5a8eb
+      size: 4454
+    params:
+      params.yaml:
+        data:
+          dataset_url: 
+            https://download.tensorflow.org/data/speech_commands_v0.02.tar.gz
+          raw_dir: data/raw
+          keywords:
+          - yes
+          - no
+          - up
+          - down
+          - stop
+          - go
+          - on
+          - off
+          include_unknown: true
+          include_silence: true
+          samples_per_class: 2500
+          val_split: 0.15
+          test_split: 0.15
+          random_seed: 42
+    outs:
+    - path: data/raw/manifest_test.csv
+      hash: md5
+      md5: 8e0016e4cb7d1b8eebb804167b8db1f9
+      size: 260436
+    - path: data/raw/manifest_train.csv
+      hash: md5
+      md5: 7cf6f1e4737b39dd17dee92a600beb27
+      size: 1215764
+    - path: data/raw/manifest_val.csv
+      hash: md5
+      md5: 7c73401a6039ab86a2392ac4750822b1
+      size: 260459
+  extract_features:
+    cmd: python src/features/extract_features.py
+    deps:
+    - path: data/raw/manifest_test.csv
+      hash: md5
+      md5: 8e0016e4cb7d1b8eebb804167b8db1f9
+      size: 260436
+    - path: data/raw/manifest_train.csv
+      hash: md5
+      md5: 7cf6f1e4737b39dd17dee92a600beb27
+      size: 1215764
+    - path: data/raw/manifest_val.csv
+      hash: md5
+      md5: 7c73401a6039ab86a2392ac4750822b1
+      size: 260459
+    - path: src/features/extract_features.py
+      hash: md5
+      md5: 0b5d117eeecbbe6c4229bc753a92d8cd
+      size: 3120
+    params:
+      params.yaml:
+        features:
+          sample_rate: 16000
+          clip_duration_sec: 1.0
+          n_mels: 32
+          n_fft: 512
+          hop_length: 512
+          features_dir: data/features
+    outs:
+    - path: data/features/test.npz
+      hash: md5
+      md5: 2cfa20cca10aa51fcd12b7a7f2a61ec9
+      size: 10367677
+    - path: data/features/train.npz
+      hash: md5
+      md5: 7f1138b93301d9f2dd6bbb1ca7c9afed
+      size: 48672371
+    - path: data/features/val.npz
+      hash: md5
+      md5: db62ad8fe15bef24b49c46413790b9c3
+      size: 10443670
+  train:
+    cmd: python -m src.models.train
+    deps:
+    - path: data/features/train.npz
+      hash: md5
+      md5: 7f1138b93301d9f2dd6bbb1ca7c9afed
+      size: 48672371
+    - path: data/features/val.npz
+      hash: md5
+      md5: db62ad8fe15bef24b49c46413790b9c3
+      size: 10443670
+    - path: src/models/model.py
+      hash: md5
+      md5: 3b382f2f6ca8f0afe4809e41368979f8
+      size: 2225
+    - path: src/models/train.py
+      hash: md5
+      md5: 3cc5b2825d451d4145693376f5976bac
+      size: 4220
+    params:
+      params.yaml:
+        model:
+          type: small_cnn
+          conv1_filters: 16
+          conv2_filters: 32
+          kernel_size: 3
+          dropout: 0.3
+          num_classes: 10
+        train:
+          batch_size: 64
+          epochs: 15
+          learning_rate: 0.001
+          weight_decay: 0.0001
+          device: cpu
+          checkpoint_dir: models
+          mlflow_experiment: audio-kws
+    outs:
+    - path: models/best_model.pt
+      hash: md5
+      md5: 9102990e3e0000a86b5c0134237781e2
+      size: 27253
+  evaluate:
+    cmd: python -m src.models.evaluate - src/models/evaluate.py - 
+      models/best_model.pt - data/features/test.npz
+    params:
+      params.yaml:
+        evaluate:
+          metrics_file: models/metrics.json
+          confusion_matrix_file: models/confusion_matrix.png
+    outs:
+    - path: models/confusion_matrix.png
+      hash: md5
+      md5: 207bb55ae861a0ccebf7cbf9c1179ff9
+      size: 25838
+    - path: models/metrics.json
+      hash: md5
+      md5: 41e085686025c48c4daa08574dcab11c
+      size: 83

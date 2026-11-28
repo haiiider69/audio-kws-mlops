@@ -25,7 +25,7 @@ stages:
       - data/features/test.npz
 
   train:
-    cmd: python src/models/train.py
+    cmd: python -m src.models.train
     deps:
       - src/models/model.py
       - src/models/train.py
@@ -38,8 +38,7 @@ stages:
       - models/best_model.pt
 
   evaluate:
-    cmd: python src/models/evaluate.py
-    deps:
+    cmd: python -m src.models.evaluate
       - src/models/evaluate.py
       - models/best_model.pt
       - data/features/test.npz
