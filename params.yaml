@@ -30,7 +30,7 @@ model:
 
 train:
   batch_size: 64
-  epochs: 30                      # was 15 — more room to converge
+  epochs: 50                      # was 15 — more room to converge
   learning_rate: 0.0005 
   weight_decay: 0.0001
   device: "cpu"                   # set to "cuda" if a GPU is available

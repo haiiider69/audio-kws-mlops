@@ -117,10 +117,10 @@ def main():
         lr=train_cfg["learning_rate"],
         weight_decay=train_cfg["weight_decay"],
     )
-    scheduler = torch.optim.lr_scheduler.StepLR(
-        optimizer, step_size=max(1, train_cfg["epochs"] // 2), gamma=0.5
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optimizer, T_max=train_cfg["epochs"]
     )
-
+    
     mlflow.set_experiment(train_cfg["mlflow_experiment"])
     with mlflow.start_run():
         mlflow.log_params({
