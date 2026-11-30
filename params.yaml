@@ -27,6 +27,7 @@ model:
   kernel_size: 3
   dropout: 0.3
   num_classes: 10                 # 8 keywords + unknown + silence
+  conv3_filters: 128              # new third conv block
 
 train:
   batch_size: 64

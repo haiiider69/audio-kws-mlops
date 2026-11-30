@@ -95,8 +95,8 @@ stages:
       size: 11782565
     - path: src/models/model.py
       hash: md5
-      md5: 3b382f2f6ca8f0afe4809e41368979f8
-      size: 2225
+      md5: 7ef29a2ed20422e3c77f7edc00972268
+      size: 2548
     - path: src/models/train.py
       hash: md5
       md5: 4a4f701949de8d3eb4b8d63684177e9a
@@ -110,6 +110,7 @@ stages:
           kernel_size: 3
           dropout: 0.3
           num_classes: 10
+          conv3_filters: 128
         train:
           batch_size: 64
           epochs: 50
@@ -124,8 +125,8 @@ stages:
     outs:
     - path: models/best_model.pt
       hash: md5
-      md5: 2e972c8ccca449de2f95fd5d16c8fc5a
-      size: 85365
+      md5: 5c2f4eafbc42ca3618f9899d17150143
+      size: 387381
   evaluate:
     cmd: python -m src.models.evaluate - src/models/evaluate.py - 
       models/best_model.pt - data/features/test.npz
@@ -137,9 +138,9 @@ stages:
     outs:
     - path: models/confusion_matrix.png
       hash: md5
-      md5: 1ad39219ecc43bc5f93d8f7c989a3488
-      size: 27079
+      md5: 011c317eae3f28adde7ff49d171dfbc8
+      size: 27023
     - path: models/metrics.json
       hash: md5
-      md5: 663e6fa036150c2b806c9ea010376d35
+      md5: 39ad40bf0566911d4185e3a243b005f4
       size: 83

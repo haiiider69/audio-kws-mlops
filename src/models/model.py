@@ -9,21 +9,27 @@ import torch.nn as nn
 
 class KeywordCNN(nn.Module):
     def __init__(self, n_mels: int, num_classes: int, conv1_filters: int = 16,
-                 conv2_filters: int = 32, kernel_size: int = 3, dropout: float = 0.3):
+                 conv2_filters: int = 32, conv3_filters: int = 64,
+                 kernel_size: int = 3, dropout: float = 0.3):
         super().__init__()
         self.features = nn.Sequential(
             nn.Conv2d(1, conv1_filters, kernel_size=kernel_size, padding=kernel_size // 2),
             nn.BatchNorm2d(conv1_filters),
             nn.ReLU(),
-            nn.MaxPool2d(2),
+            nn.MaxPool2d(2),  # 32x32 -> 16x16
 
             nn.Conv2d(conv1_filters, conv2_filters, kernel_size=kernel_size, padding=kernel_size // 2),
             nn.BatchNorm2d(conv2_filters),
             nn.ReLU(),
-            nn.AdaptiveAvgPool2d(1),  # global average pooling -> (B, conv2_filters, 1, 1)
+            nn.MaxPool2d(2),  # 16x16 -> 8x8
+
+            nn.Conv2d(conv2_filters, conv3_filters, kernel_size=kernel_size, padding=kernel_size // 2),
+            nn.BatchNorm2d(conv3_filters),
+            nn.ReLU(),
+            nn.AdaptiveAvgPool2d(1),  # global average pooling -> (B, conv3_filters, 1, 1)
         )
         self.dropout = nn.Dropout(dropout)
-        self.classifier = nn.Linear(conv2_filters, num_classes)
+        self.classifier = nn.Linear(conv3_filters, num_classes)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # x: (B, n_mels, time_frames) -> add channel dim -> (B, 1, n_mels, time_frames)
@@ -42,6 +48,7 @@ def build_model(params: dict) -> KeywordCNN:
         num_classes=m["num_classes"],
         conv1_filters=m["conv1_filters"],
         conv2_filters=m["conv2_filters"],
+        conv3_filters=m["conv3_filters"],
         kernel_size=m["kernel_size"],
         dropout=m["dropout"],
     )
