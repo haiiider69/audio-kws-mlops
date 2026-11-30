@@ -22,20 +22,23 @@ features:
 
 model:
   type: "small_cnn"
-  conv1_filters: 16
-  conv2_filters: 32
+  conv1_filters: 32               # was 16 — doubled for more capacity
+  conv2_filters: 64               # was 32 — doubled for more capacity
   kernel_size: 3
   dropout: 0.3
   num_classes: 10                 # 8 keywords + unknown + silence
 
 train:
   batch_size: 64
-  epochs: 15
-  learning_rate: 0.001
+  epochs: 30                      # was 15 — more room to converge
+  learning_rate: 0.0005 
   weight_decay: 0.0001
   device: "cpu"                   # set to "cuda" if a GPU is available
   checkpoint_dir: "models"
   mlflow_experiment: "audio-kws"
+  augment: false                    # SpecAugment-lite, train split only
+  freq_mask_bins: 4                # out of 32 mel bins
+  time_mask_frames: 4              # out of 32 time frames
 
 evaluate:
   metrics_file: "models/metrics.json"

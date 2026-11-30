@@ -28,6 +28,38 @@ def load_split(features_dir: Path, split_name: str) -> TensorDataset:
     y = torch.from_numpy(data["y"])
     return TensorDataset(X, y)
 
+class SpecAugmentDataset(torch.utils.data.Dataset):
+    """Wraps a dataset and applies SpecAugment-lite on the fly: zeroes out
+    one random contiguous frequency band and one random contiguous time
+    band per sample. Only meant for the TRAINING split — because it's
+    applied per __getitem__ call (not pre-computed), every epoch sees a
+    different masked view of the same clip, which is what makes this work
+    as regularization rather than just corrupting the data once.
+    """
+    def __init__(self, base_dataset, freq_mask_bins: int = 0, time_mask_frames: int = 0):
+        self.base_dataset = base_dataset
+        self.freq_mask_bins = freq_mask_bins
+        self.time_mask_frames = time_mask_frames
+
+    def __len__(self):
+        return len(self.base_dataset)
+
+    def __getitem__(self, idx):
+        x, y = self.base_dataset[idx]
+        x = x.clone()
+        n_mels, n_frames = x.shape
+
+        if self.freq_mask_bins > 0:
+            width = min(self.freq_mask_bins, n_mels)
+            f0 = torch.randint(0, n_mels - width + 1, (1,)).item()
+            x[f0:f0 + width, :] = 0.0
+
+        if self.time_mask_frames > 0:
+            width = min(self.time_mask_frames, n_frames)
+            t0 = torch.randint(0, n_frames - width + 1, (1,)).item()
+            x[:, t0:t0 + width] = 0.0
+
+        return x, y
 
 def run_epoch(model, loader, criterion, optimizer=None, device="cpu"):
     is_train = optimizer is not None
@@ -43,6 +75,7 @@ def run_epoch(model, loader, criterion, optimizer=None, device="cpu"):
             if is_train:
                 optimizer.zero_grad()
                 loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
                 optimizer.step()
 
             total_loss += loss.item() * X_batch.size(0)
@@ -54,6 +87,9 @@ def run_epoch(model, loader, criterion, optimizer=None, device="cpu"):
 
 def main():
     params = load_params()
+    seed = params["data"]["random_seed"]
+    torch.manual_seed(seed)
+    np.random.seed(seed)
     train_cfg = params["train"]
     features_dir = Path(params["features"]["features_dir"])
     checkpoint_dir = Path(train_cfg["checkpoint_dir"])
@@ -63,6 +99,14 @@ def main():
 
     train_ds = load_split(features_dir, "train")
     val_ds = load_split(features_dir, "val")
+
+    if train_cfg.get("augment", False):
+        train_ds = SpecAugmentDataset(
+            train_ds,
+            freq_mask_bins=train_cfg.get("freq_mask_bins", 0),
+            time_mask_frames=train_cfg.get("time_mask_frames", 0),
+        )
+
     train_loader = DataLoader(train_ds, batch_size=train_cfg["batch_size"], shuffle=True)
     val_loader = DataLoader(val_ds, batch_size=train_cfg["batch_size"], shuffle=False)
 
@@ -72,6 +116,9 @@ def main():
         model.parameters(),
         lr=train_cfg["learning_rate"],
         weight_decay=train_cfg["weight_decay"],
+    )
+    scheduler = torch.optim.lr_scheduler.StepLR(
+        optimizer, step_size=max(1, train_cfg["epochs"] // 2), gamma=0.5
     )
 
     mlflow.set_experiment(train_cfg["mlflow_experiment"])
@@ -87,10 +134,12 @@ def main():
         for epoch in range(1, train_cfg["epochs"] + 1):
             train_loss, train_acc = run_epoch(model, train_loader, criterion, optimizer, device)
             val_loss, val_acc = run_epoch(model, val_loader, criterion, None, device)
+            scheduler.step()
 
             mlflow.log_metrics({
                 "train_loss": train_loss, "train_acc": train_acc,
                 "val_loss": val_loss, "val_acc": val_acc,
+                "learning_rate": scheduler.get_last_lr()[0],
             }, step=epoch)
             print(f"Epoch {epoch:02d} | train_loss {train_loss:.4f} train_acc {train_acc:.4f} "
                   f"| val_loss {val_loss:.4f} val_acc {val_acc:.4f}")

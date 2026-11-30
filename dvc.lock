@@ -99,30 +99,33 @@ stages:
       size: 2225
     - path: src/models/train.py
       hash: md5
-      md5: 3cc5b2825d451d4145693376f5976bac
-      size: 4220
+      md5: 29193150da91aaad2606c30d3f871c0d
+      size: 6229
     params:
       params.yaml:
         model:
           type: small_cnn
-          conv1_filters: 16
-          conv2_filters: 32
+          conv1_filters: 32
+          conv2_filters: 64
           kernel_size: 3
           dropout: 0.3
           num_classes: 10
         train:
           batch_size: 64
-          epochs: 15
-          learning_rate: 0.001
+          epochs: 30
+          learning_rate: 0.0005
           weight_decay: 0.0001
           device: cpu
           checkpoint_dir: models
           mlflow_experiment: audio-kws
+          augment: false
+          freq_mask_bins: 4
+          time_mask_frames: 4
     outs:
     - path: models/best_model.pt
       hash: md5
-      md5: 567add9263af43d448b21471db8d978d
-      size: 27253
+      md5: e46f2a43f876854aca6753d1453ae96e
+      size: 85365
   evaluate:
     cmd: python -m src.models.evaluate - src/models/evaluate.py - 
       models/best_model.pt - data/features/test.npz
@@ -134,9 +137,9 @@ stages:
     outs:
     - path: models/confusion_matrix.png
       hash: md5
-      md5: 6b14c1c5a94fc4a7ffc49705fb118261
-      size: 27085
+      md5: 2f2f0eda0565a9815028e19f451ed6f1
+      size: 27008
     - path: models/metrics.json
       hash: md5
-      md5: b1cd43c3e210981104fe6c1e3707649a
-      size: 83
+      md5: 20ae0d48248887c32112469d488316b9
+      size: 81
