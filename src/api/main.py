@@ -58,7 +58,7 @@ _state = {"model": None, "source": None, "version": None}
 REQUESTS = Counter("kws_http_requests_total", "HTTP requests", ["endpoint", "status"])
 LATENCY = Histogram("kws_http_request_duration_seconds", "Request latency", ["endpoint"],
                     buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5))
-PROC_CPU = Gauge("kws_process_cpu_percent", "API process CPU usage (%)")
+PROC_CPU = Gauge("kws_process_cpu_percent", "API process CPU usage (% of all cores)")
 PROC_MEM = Gauge("kws_process_memory_bytes", "API process resident memory (bytes)")
 HOST_CPU = Gauge("kws_host_cpu_percent", "Host CPU usage (%)")
 HOST_MEM = Gauge("kws_host_memory_percent", "Host memory usage (%)")
@@ -94,7 +94,8 @@ async def track_requests(request: Request, call_next):
 
 
 def _refresh_gauges():
-    PROC_CPU.set(_proc.cpu_percent(interval=None))
+    # psutil sums per-core usage (e.g. 400% on 4 cores); normalise to 0-100%
+    PROC_CPU.set(_proc.cpu_percent(interval=None) / (psutil.cpu_count() or 1))
     PROC_MEM.set(_proc.memory_info().rss)
     HOST_CPU.set(psutil.cpu_percent(interval=None))
     HOST_MEM.set(psutil.virtual_memory().percent)

@@ -129,7 +129,8 @@ def current_data(params: dict, source: str, noise: float) -> pd.DataFrame:
         log_path = Path(params["monitoring"]["production_log"])
         if not log_path.exists():
             return pd.DataFrame(columns=cols)
-        return pd.read_csv(log_path)[cols]
+        # sliding window: judge the most recent traffic, not everything since day one
+        return pd.read_csv(log_path)[cols].tail(params["monitoring"]["current_window"])
     if source == "simulate":
         X = np.load(Path(params["features"]["features_dir"]) / "test.npz")["X"]
         return summarize(simulate_background_noise(X, noise))

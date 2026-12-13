@@ -134,7 +134,7 @@ stages:
       size: 386978
     - path: models/train_run.json
       hash: md5
-      md5: 7106729f588a1ef253c6b9f32879d139
+      md5: 5fee11652001a59adabb9bff46372684
       size: 90
   evaluate:
     cmd: python -m src.models.evaluate
@@ -149,7 +149,7 @@ stages:
       size: 386978
     - path: models/train_run.json
       hash: md5
-      md5: 7106729f588a1ef253c6b9f32879d139
+      md5: 5fee11652001a59adabb9bff46372684
       size: 90
     - path: src/config.py
       hash: md5
@@ -182,7 +182,7 @@ stages:
       size: 82
     - path: models/train_run.json
       hash: md5
-      md5: 7106729f588a1ef253c6b9f32879d139
+      md5: 5fee11652001a59adabb9bff46372684
       size: 90
     - path: src/config.py
       hash: md5
@@ -205,5 +205,5 @@ stages:
     outs:
     - path: models/promotion.json
       hash: md5
-      md5: 45a31d7064b0c0403b84e22d3e8e8c14
-      size: 327
+      md5: 1867cdef98b52fe4ffc9dc8fc7742294
+      size: 337

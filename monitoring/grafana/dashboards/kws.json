@@ -1,5 +1,5 @@
 {
-  "title": "Audio KWS \u2014 System & Model Monitoring",
+  "title": "Audio KWS — System & Model Monitoring",
   "uid": "kws-monitoring",
   "schemaVersion": 39,
   "refresh": "5s",
@@ -107,7 +107,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(kws_http_requests_total{status=~\"4..\"}[1m]))",
+          "expr": "(sum(rate(kws_http_requests_total{status=~\"4..\"}[1m]))) or vector(0)",
           "legendFormat": "4xx",
           "refId": "A",
           "datasource": {
@@ -116,7 +116,7 @@
           }
         },
         {
-          "expr": "sum(rate(kws_http_requests_total{status=~\"5..\"}[1m]))",
+          "expr": "(sum(rate(kws_http_requests_total{status=~\"5..\"}[1m]))) or vector(0)",
           "legendFormat": "5xx",
           "refId": "B",
           "datasource": {

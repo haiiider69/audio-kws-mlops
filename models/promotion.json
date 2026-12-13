@@ -1,10 +1,10 @@
 {
-  "run_id": "509416b0a21b414e82733ada9f618c58",
-  "registered_version": 1,
+  "run_id": "9e8563bcd3cd4308adb9ddcf18b7f774",
+  "registered_version": 2,
   "test_f1_macro": 0.906577122344423,
-  "previous_production_version": null,
-  "previous_production_f1": null,
-  "promoted": true,
-  "reason": "test F1 0.9066 passes the gate and there is no production model yet",
+  "previous_production_version": 1,
+  "previous_production_f1": 0.906577122344423,
+  "promoted": false,
+  "reason": "test F1 0.9066 does not beat the current production model (0.9066)",
   "production_version": 1
 }

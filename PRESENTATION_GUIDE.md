@@ -525,24 +525,54 @@ Good to raise yourself in a "limitations / next steps" slide. It shows you under
 
 ## 9. Live demo script
 
-Open PowerShell in the repo root and activate the environment first: `.venv\Scripts\activate`
+### Before the presentation (10 minutes before), in 4 PowerShell windows at the repo root
 
-1. `dvc dag`: show the 5-stage pipeline (now including `promote`)
-2. `dvc metrics show`: test accuracy and F1
-3. `type models\promotion.json`: the promotion decision and its reason
-4. `mlflow ui --backend-store-uri sqlite:///mlflow.db`: open http://127.0.0.1:5000 and show
-   the **Models** tab: `audio-kws-cnn`, its version, the `@production` alias, and the run with
-   training curves and test metrics together
-5. `uvicorn src.api.main:app`: open http://127.0.0.1:8000/docs, then:
-   - `GET /model-info`: "served from mlflow-registry, version 1"
-   - `POST /predict` with a WAV from `data\raw\SpeechCommands\speech_commands_v0.02\yes\`
-6. `python -m src.monitoring.drift --source simulate --noise 0`: **No drift**
-7. `python -m src.monitoring.drift --source simulate --noise 0.5`: **DRIFT DETECTED**, then open
-   `reports\drift_report.html` in a browser (per-feature charts)
-8. `python orchestration\retrain_flow.py --source simulate --noise 0.5`: drift → retrain →
-   promotion **refused** (same data, same seed, so no improvement). Explain why that's correct.
-9. `pytest -q`: 23 tests pass
-10. Show `.github/workflows/ci-cd.yml` and `ct.yml` (and the Actions tab, if it's been pushed)
+1. **Monitoring stack:** start Docker Desktop, then `docker compose -f monitoring/docker-compose.yml up -d`
+2. **MLflow UI:** `.venv\Scripts\mlflow ui --backend-store-uri sqlite:///mlflow.db` → http://127.0.0.1:5000
+3. **Prefect UI:** `.venv\Scripts\prefect server start` → http://127.0.0.1:4200
+4. **API:** `.venv\Scripts\python -m uvicorn src.api.main:app --port 8000` → http://127.0.0.1:8000/docs
+
+Open these tabs in the browser: MLflow, Prefect, Grafana (http://127.0.0.1:3000, dashboard
+"Audio KWS — System & Model Monitoring"), Prometheus alerts (http://127.0.0.1:9090/alerts) and the API docs.
+
+### During the presentation, following the jury's 8 points
+
+In a 5th PowerShell window, run `.venv\Scripts\activate` first.
+
+**2 · Versioning**
+- `git log --oneline`: each commit is an experiment or a feature
+- `dvc dag`: the 5-stage pipeline
+- `dvc exp show --only-changed`: experiments with their parameters and metrics, versioned by DVC
+- Explain `dvc.lock` (hashes) and `dvc push` / `dvc pull` (Google Drive)
+
+**3 · MLflow experiments:** MLflow UI → experiment `audio-kws`
+- Select the runs → **Compare**: parameters side by side, `val_acc` curves overlaid
+- Open the baseline run: parameters, per-epoch metrics, per-class test F1, confusion matrix artifact
+- Open an experiment run → **System metrics** tab: CPU and RAM during training
+
+**4 · Model Registry:** MLflow UI → **Models** → `audio-kws-cnn`
+- Versions v1…vN, each with `status` approved/rejected and `decision_reason` tags
+- `@production` on the best model, `@challenger` on the newest
+- Rollback demo: `python -m src.models.promote --rollback 1`, then `curl.exe -X POST http://127.0.0.1:8000/reload-model`
+
+**5 · Orchestration:** Prefect UI → **Flow Runs**
+- Open the run where `fetch_production_data` shows **3 attempts** (failed, failed, completed): retries with backoff
+- Show the task graph, the logs (drift summary, DVC output) and the promotion decision
+- Walk through the error-handling table in section 11.4 in `orchestration/retrain_flow.py`
+- Optional live run (no retraining, takes seconds): `python orchestration/retrain_flow.py --source simulate --noise 0` → "no drift, skip retrain"
+
+**6 · CI:** `pytest -q` (25 tests), then show `.github/workflows/ci-cd.yml` (and the Actions tab, if pushed)
+
+**7 · CD/CT:** the `publish` job in `ci-cd.yml` (GHCR image tagged with the commit SHA), `ct.yml` (weekly cron → Prefect flow)
+
+**8 · Monitoring:** Grafana dashboard open on screen, then in the 5th window:
+- `python scripts/simulate_traffic.py --n 200`: normal traffic. Request rate and latency move, live accuracy is about 0.9.
+- `python -m src.monitoring.drift --source api`: Evidently on real API traffic, then open `reports/drift_report.html`
+- `python scripts/simulate_traffic.py --n 200 --noise 0.6`: **data drift**. Confidence drops; rerun the drift check and the panel turns red.
+- `python scripts/simulate_traffic.py --n 200 --concept-drift`: **concept drift**. Inputs look normal, but live accuracy collapses and `ConceptDriftAccuracyDrop` fires in Prometheus → Alerts.
+
+**Have these numbers ready:** test accuracy 0.907, macro-F1 0.907, 94,410 parameters,
+17,498 / 3,749 / 3,749 split, worst class `unknown` (F1 0.82), best class `silence` (F1 0.99).
 
 ---
 

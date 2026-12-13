@@ -59,6 +59,7 @@ promote:
 monitoring:
   reference_sample_size: 2000            # training rows used as the "normal" reference
   min_current_samples: 50                # don't judge drift on fewer requests than this
+  current_window: 300                    # drift check uses the last N API requests
   drift_share: 0.5                       # dataset drift if >= 50% of feature columns drifted
   simulated_noise_level: 0.5             # strength of the simulated background-noise drift
   production_log: "data/production/requests.csv"
