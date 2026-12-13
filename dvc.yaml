@@ -11,9 +11,10 @@ stages:
       - data/raw/manifest_test.csv
 
   extract_features:
-    cmd: python src/features/extract_features.py
+    cmd: python -m src.features.extract_features
     deps:
       - src/features/extract_features.py
+      - src/config.py
       - data/raw/manifest_train.csv
       - data/raw/manifest_val.csv
       - data/raw/manifest_test.csv
@@ -36,11 +37,16 @@ stages:
       - train
     outs:
       - models/best_model.pt
+      - models/train_run.json:
+          cache: false
 
   evaluate:
     cmd: python -m src.models.evaluate
+    deps:
       - src/models/evaluate.py
+      - src/config.py
       - models/best_model.pt
+      - models/train_run.json
       - data/features/test.npz
     params:
       - evaluate
@@ -49,4 +55,18 @@ stages:
           cache: false
     plots:
       - models/confusion_matrix.png:
+          cache: false
+
+  promote:
+    cmd: python -m src.models.promote
+    deps:
+      - src/models/promote.py
+      - src/config.py
+      - models/metrics.json
+      - models/train_run.json
+    params:
+      - promote
+      - mlflow
+    outs:
+      - models/promotion.json:
           cache: false

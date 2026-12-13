@@ -13,6 +13,8 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from src.config import get_labels
+
 LABELS_V1 = ["yes", "no", "up", "down", "stop", "go", "on", "off", "unknown", "silence"]
 
 
@@ -25,17 +27,23 @@ def label_to_index(label: str, label_list=LABELS_V1) -> int:
     return label_list.index(label)
 
 
-def load_fixed_length_waveform(filepath: str, sample_rate: int, clip_duration_sec: float) -> np.ndarray:
+def load_fixed_length_waveform(filepath: str, sample_rate: int, clip_duration_sec: float,
+                               random_crop: bool = True) -> np.ndarray:
     """Loads audio, resamples if needed, and pads/truncates to a fixed length.
 
     Background-noise ("silence") files are much longer than 1 second, so for
     those we grab a random 1-second window instead of the whole file.
+    At inference time (random_crop=False) we take the centre window instead,
+    so the same upload always gets the same prediction.
     """
     target_len = int(sample_rate * clip_duration_sec)
     y, sr = librosa.load(filepath, sr=sample_rate, mono=True)
 
     if len(y) > target_len:
-        start = np.random.randint(0, len(y) - target_len + 1)
+        if random_crop:
+            start = np.random.randint(0, len(y) - target_len + 1)
+        else:
+            start = (len(y) - target_len) // 2
         y = y[start:start + target_len]
     elif len(y) < target_len:
         y = np.pad(y, (0, target_len - len(y)))
@@ -66,6 +74,7 @@ def process_split(split_name: str, params: dict):
     manifest_path = raw_dir / f"manifest_{split_name}.csv"
     df = pd.read_csv(manifest_path)
 
+    labels = get_labels(params)
     X, y_labels = [], []
     for _, row in df.iterrows():
         waveform = load_fixed_length_waveform(
@@ -75,7 +84,7 @@ def process_split(split_name: str, params: dict):
         )
         log_mel = extract_log_mel(waveform, params)
         X.append(log_mel)
-        y_labels.append(label_to_index(row["label"]))
+        y_labels.append(label_to_index(row["label"], labels))
 
     X = np.stack(X)              # shape: (N, n_mels, time_frames)
     y_labels = np.array(y_labels, dtype=np.int64)

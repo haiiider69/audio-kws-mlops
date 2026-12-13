@@ -1,0 +1,40 @@
+# Prometheus alerting rules (visible under Alerts in the Prometheus UI).
+groups:
+  - name: kws-system
+    rules:
+      - alert: ApiDown
+        expr: up{job="kws-api"} == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations: {summary: "Keyword-spotting API is not responding"}
+
+      - alert: HighLatencyP95
+        expr: histogram_quantile(0.95, sum(rate(kws_http_request_duration_seconds_bucket{endpoint="/predict"}[1m])) by (le)) > 0.5
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: "p95 /predict latency above 500 ms"}
+
+      - alert: HighErrorRate
+        expr: sum(rate(kws_http_requests_total{status=~"5.."}[1m])) / sum(rate(kws_http_requests_total[1m])) > 0.05
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: "More than 5% of requests fail"}
+
+  - name: kws-model
+    rules:
+      - alert: DataDriftDetected
+        expr: kws_data_drift_detected == 1
+        labels: {severity: warning}
+        annotations: {summary: "Evidently detected data drift on production inputs"}
+
+      - alert: LowConfidence
+        expr: sum(rate(kws_prediction_confidence_sum[5m])) / sum(rate(kws_prediction_confidence_count[5m])) < 0.6
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: "Mean prediction confidence below 0.6"}
+
+      - alert: ConceptDriftAccuracyDrop
+        expr: (kws_baseline_test_accuracy - kws_live_accuracy) > 0.10
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "Live accuracy is >10 points below test accuracy (concept drift)"}

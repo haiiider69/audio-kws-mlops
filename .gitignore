@@ -27,3 +27,8 @@ mlartifacts/
 .DS_Store
 .pytest_cache/
 .coverage
+
+# Local MLflow tracking + registry, monitoring outputs
+mlflow.db
+/data/production/
+/reports/

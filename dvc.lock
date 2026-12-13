@@ -5,8 +5,8 @@ stages:
     deps:
     - path: src/data/download_data.py
       hash: md5
-      md5: 0b2768d69f3be927ff28e605db0a8181
-      size: 4532
+      md5: 10fed2febdaf08d1a124f72f098c4145
+      size: 4652
     params:
       params.yaml:
         data:
@@ -42,7 +42,7 @@ stages:
       md5: 39750043bb299c2c7d311819f7c53d95
       size: 294562
   extract_features:
-    cmd: python src/features/extract_features.py
+    cmd: python -m src.features.extract_features
     deps:
     - path: data/raw/manifest_test.csv
       hash: md5
@@ -56,10 +56,14 @@ stages:
       hash: md5
       md5: 39750043bb299c2c7d311819f7c53d95
       size: 294562
+    - path: src/config.py
+      hash: md5
+      md5: 173ece81ef7e30b83ef2a569ef4413cb
+      size: 1274
     - path: src/features/extract_features.py
       hash: md5
-      md5: 6d9405bdccfc9587f258544efe8e54e6
-      size: 3171
+      md5: a56ad411e1a2d4414ca909cfa034c294
+      size: 3534
     params:
       params.yaml:
         features:
@@ -72,35 +76,35 @@ stages:
     outs:
     - path: data/features/test.npz
       hash: md5
-      md5: 6e4504bdae601c40c542bea30701aaf2
-      size: 11706943
+      md5: c513390a2e323820a0870620e99131af
+      size: 11723806
     - path: data/features/train.npz
       hash: md5
-      md5: 9d3a2e03e404d5983a7d60238e0dfaa7
-      size: 54906580
+      md5: 3eaaa440885eb8e80b889f3c31f64c76
+      size: 54984529
     - path: data/features/val.npz
       hash: md5
-      md5: ec58acf5c3df0103ca382b9173ffb1d0
-      size: 11782565
+      md5: ca27a0db5e9da1b3e55d7227a7620fd7
+      size: 11799065
   train:
     cmd: python -m src.models.train
     deps:
     - path: data/features/train.npz
       hash: md5
-      md5: 9d3a2e03e404d5983a7d60238e0dfaa7
-      size: 54906580
+      md5: 3eaaa440885eb8e80b889f3c31f64c76
+      size: 54984529
     - path: data/features/val.npz
       hash: md5
-      md5: ec58acf5c3df0103ca382b9173ffb1d0
-      size: 11782565
+      md5: ca27a0db5e9da1b3e55d7227a7620fd7
+      size: 11799065
     - path: src/models/model.py
       hash: md5
       md5: 7ef29a2ed20422e3c77f7edc00972268
       size: 2548
     - path: src/models/train.py
       hash: md5
-      md5: 4a4f701949de8d3eb4b8d63684177e9a
-      size: 6216
+      md5: 6e0d3518474ecb2ebe86652fea1142fd
+      size: 7170
     params:
       params.yaml:
         model:
@@ -119,17 +123,42 @@ stages:
           device: cpu
           checkpoint_dir: models
           mlflow_experiment: audio-kws
+          run_info_file: models/train_run.json
           augment: false
           freq_mask_bins: 4
           time_mask_frames: 4
     outs:
     - path: models/best_model.pt
       hash: md5
-      md5: 5c2f4eafbc42ca3618f9899d17150143
-      size: 387381
+      md5: 83ab56e9180270f7457d10bf33222d3c
+      size: 386978
+    - path: models/train_run.json
+      hash: md5
+      md5: 7106729f588a1ef253c6b9f32879d139
+      size: 90
   evaluate:
-    cmd: python -m src.models.evaluate - src/models/evaluate.py - 
-      models/best_model.pt - data/features/test.npz
+    cmd: python -m src.models.evaluate
+    deps:
+    - path: data/features/test.npz
+      hash: md5
+      md5: c513390a2e323820a0870620e99131af
+      size: 11723806
+    - path: models/best_model.pt
+      hash: md5
+      md5: 83ab56e9180270f7457d10bf33222d3c
+      size: 386978
+    - path: models/train_run.json
+      hash: md5
+      md5: 7106729f588a1ef253c6b9f32879d139
+      size: 90
+    - path: src/config.py
+      hash: md5
+      md5: 173ece81ef7e30b83ef2a569ef4413cb
+      size: 1274
+    - path: src/models/evaluate.py
+      hash: md5
+      md5: 6e6fae417f8c579d4d51587cb6d2f2b6
+      size: 3456
     params:
       params.yaml:
         evaluate:
@@ -138,9 +167,43 @@ stages:
     outs:
     - path: models/confusion_matrix.png
       hash: md5
-      md5: 011c317eae3f28adde7ff49d171dfbc8
-      size: 27023
+      md5: 838ff0cf22a844058c2f8a2efd9c552c
+      size: 28345
     - path: models/metrics.json
       hash: md5
-      md5: 39ad40bf0566911d4185e3a243b005f4
-      size: 83
+      md5: 8fc483dd562f02004a74b26aa5b66841
+      size: 82
+  promote:
+    cmd: python -m src.models.promote
+    deps:
+    - path: models/metrics.json
+      hash: md5
+      md5: 8fc483dd562f02004a74b26aa5b66841
+      size: 82
+    - path: models/train_run.json
+      hash: md5
+      md5: 7106729f588a1ef253c6b9f32879d139
+      size: 90
+    - path: src/config.py
+      hash: md5
+      md5: 173ece81ef7e30b83ef2a569ef4413cb
+      size: 1274
+    - path: src/models/promote.py
+      hash: md5
+      md5: fb2dc65d50519d8a05a5e66a185775b6
+      size: 5430
+    params:
+      params.yaml:
+        mlflow:
+          tracking_uri: sqlite:///mlflow.db
+          registered_model_name: audio-kws-cnn
+          production_alias: production
+        promote:
+          min_test_f1: 0.85
+          require_improvement: true
+          output_file: models/promotion.json
+    outs:
+    - path: models/promotion.json
+      hash: md5
+      md5: 45a31d7064b0c0403b84e22d3e8e8c14
+      size: 327

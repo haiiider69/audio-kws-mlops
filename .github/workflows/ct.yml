@@ -1,0 +1,73 @@
+# CT (continuous training): weekly, or on demand, check for drift and retrain
+# through the Prefect flow (drift -> dvc repro train/evaluate/promote).
+#
+# Needs a repository secret GDRIVE_CREDENTIALS_DATA (Google service-account
+# JSON with access to the DVC remote folder) so the runner can `dvc pull`
+# the data. Without it the job is skipped.
+#
+# Note: with the local SQLite MLflow store, the registry lives on the runner
+# and is lost after the job; a shared MLflow server (MLFLOW_TRACKING_URI
+# secret) is the production setup. Reports are uploaded as artifacts.
+name: CT
+
+on:
+  schedule:
+    - cron: "0 2 * * 1"   # Mondays 02:00 UTC
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "Drift data source (api | simulate)"
+        default: "simulate"
+      noise:
+        description: "Simulated noise level 0..1 (simulate only)"
+        default: "0.5"
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    env:
+      GDRIVE_CREDENTIALS_DATA: ${{ secrets.GDRIVE_CREDENTIALS_DATA }}
+      MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI || 'sqlite:///mlflow.db' }}
+    steps:
+      - name: Check DVC remote credentials
+        id: creds
+        run: echo "ok=${{ env.GDRIVE_CREDENTIALS_DATA != '' }}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.creds.outputs.ok == 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.creds.outputs.ok == 'true'
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        if: steps.creds.outputs.ok == 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libsndfile1
+          pip install torch==2.3.1 torchaudio==2.3.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt dvc-gdrive
+
+      - name: Pull data and model from the DVC remote
+        if: steps.creds.outputs.ok == 'true'
+        run: |
+          dvc remote modify storage gdrive_use_service_account true
+          dvc pull
+
+      - name: Drift check + retrain flow
+        if: steps.creds.outputs.ok == 'true'
+        run: |
+          python orchestration/retrain_flow.py \
+            --source "${{ github.event.inputs.source || 'simulate' }}" \
+            --noise "${{ github.event.inputs.noise || '0.5' }}"
+
+      - name: Upload drift report and promotion decision
+        if: steps.creds.outputs.ok == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ct-reports
+          path: |
+            reports/
+            models/metrics.json
+            models/promotion.json

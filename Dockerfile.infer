@@ -7,12 +7,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
+# CPU-only PyTorch wheels (~200 MB instead of ~2.5 GB of CUDA libraries)
 # inference doesn't need dvc/prefect/matplotlib — trim once the API is final
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir torch==2.3.1 torchaudio==2.3.1 \
+        --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-cache-dir -r requirements.txt
 
 COPY src/ src/
 COPY params.yaml .
+# models/best_model.pt comes from `dvc pull` (or a pipeline run) before the build.
+# The API prefers the MLflow registry's @production model when
+# MLFLOW_TRACKING_URI points at a reachable server, and falls back to this file.
 COPY models/ models/
 
 EXPOSE 8000
+HEALTHCHECK CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
 CMD ["uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

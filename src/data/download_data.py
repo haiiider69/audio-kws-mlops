@@ -71,15 +71,16 @@ def build_manifest(dataset_root: Path, params: dict) -> pd.DataFrame:
         for w in unknown_wavs:
             rows.append({"filepath": str(w), "label": "unknown"})
 
-        if params["data"]["include_silence"]:
-            bg_dir = dataset_root / "_background_noise_"
-        if bg_dir.exists():
-            bg_files = list(bg_dir.glob("*.wav"))
-            if bg_files:
-                repeats_per_file = max(1, samples_per_class // len(bg_files))
-                for w in bg_files:
-                    for _ in range(repeats_per_file):
-                        rows.append({"filepath": str(w), "label": "silence"})
+    if params["data"]["include_silence"]:
+        bg_dir = dataset_root / "_background_noise_"
+        bg_files = list(bg_dir.glob("*.wav")) if bg_dir.exists() else []
+        if bg_files:
+            # each long noise file is listed many times; feature extraction
+            # takes a different random 1 s crop each time -> balanced class
+            repeats_per_file = max(1, samples_per_class // len(bg_files))
+            for w in bg_files:
+                for _ in range(repeats_per_file):
+                    rows.append({"filepath": str(w), "label": "silence"})
 
     return pd.DataFrame(rows)
 
