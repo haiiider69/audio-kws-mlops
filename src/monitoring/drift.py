@@ -14,9 +14,10 @@ How:
   2. Reference = a sample of the TRAINING features.
      Current   = what the API received (data/production/requests.csv), or a
                  simulated batch built from the test set.
-  3. Evidently's DataDriftPreset runs a statistical test per column
-     (Wasserstein distance for >1000 rows, Kolmogorov-Smirnov below that)
-     and declares DATASET drift when >= `drift_share` of columns drifted.
+  3. Evidently's DataDriftPreset measures, per column, the normalised
+     Wasserstein distance between reference and current (threshold 0.1 =
+     moved by 10% of a standard deviation) and declares DATASET drift when
+     >= `drift_share` of columns drifted.
   4. Writes an HTML report (for humans) + a JSON summary (for machines);
      the Prefect flow retrains when drift is detected.
 
@@ -138,12 +139,20 @@ def current_data(params: dict, source: str, noise: float) -> pd.DataFrame:
 
 
 def detect_drift(reference: pd.DataFrame, current: pd.DataFrame, drift_share: float,
-                 report_path=None) -> dict:
-    """Run Evidently's DataDriftPreset; return the dataset-level verdict."""
+                 report_path=None, stattest: str = "wasserstein",
+                 stattest_threshold: float = 0.1) -> dict:
+    """Run Evidently's DataDriftPreset; return the dataset-level verdict.
+
+    Default test = normalised Wasserstein distance (how far the distribution
+    moved, in units of the reference std), threshold 0.1. We judge drift by
+    EFFECT SIZE rather than p-values: with enough samples a significance test
+    (e.g. Kolmogorov-Smirnov) flags even meaningless tiny differences.
+    """
     from evidently.metric_preset import DataDriftPreset
     from evidently.report import Report
 
-    report = Report(metrics=[DataDriftPreset(drift_share=drift_share)])
+    report = Report(metrics=[DataDriftPreset(drift_share=drift_share, stattest=stattest,
+                                             stattest_threshold=stattest_threshold)])
     report.run(reference_data=reference, current_data=current)
     if report_path:
         Path(report_path).parent.mkdir(parents=True, exist_ok=True)
@@ -173,7 +182,9 @@ def run_drift_check(params: dict, source: str = "api", noise=None) -> dict:
                              f"(< {mon['min_current_samples']})"}
     else:
         summary = detect_drift(reference_data(params), current, mon["drift_share"],
-                               report_dir / "drift_report.html")
+                               report_dir / "drift_report.html",
+                               stattest=mon["stattest"],
+                               stattest_threshold=mon["stattest_threshold"])
         summary.update(skipped=False, n_current=len(current))
     summary.update(source=source, noise=noise if source == "simulate" else None,
                    checked_at=datetime.now(timezone.utc).isoformat())

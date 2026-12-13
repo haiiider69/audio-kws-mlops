@@ -313,6 +313,29 @@ of candidates, not just the winners. Each version gets:
 
 The decision is also written to `models/promotion.json` (a DVC output).
 
+**The registry tonight (MLflow UI → Models → `audio-kws-cnn`):**
+
+| Version | Run | Test F1 | Decision |
+|---|---|---|---|
+| v1 | baseline, 50 epochs, lr 5e-4 | 0.9066 | approved (first model) → `@production` |
+| v2 | Prefect drift-triggered retrain (same data and seed) | 0.9066 | rejected: doesn't beat production |
+| v3 | 20 epochs | 0.8760 | rejected: doesn't beat production |
+| v4 | 20 epochs + SpecAugment | 0.7815 | rejected: **below quality gate** |
+| **v5** | **20 epochs, lr 1e-3** | **0.9069** | **approved → `@production`** |
+| v6 | small CNN (16-32-64), 20 epochs | 0.8053 | rejected: below quality gate (`@challenger`) |
+
+**What the experiments teach (be ready to discuss):**
+- **SpecAugment hurt at 20 epochs** (0.78 vs 0.88). Augmentation makes the task harder, so it usually
+  needs *more* epochs to pay off. A fair test would be 50+ epochs.
+- **Small CNN (≈24k parameters) is clearly worse** (0.81): capacity matters, the same lesson as
+  Hayder's third conv block.
+- **Higher learning rate converged faster:** at 20 epochs it matched the 50-epoch baseline.
+- **v5 beat v1 by only 0.0003 F1, which is within noise.** Honest critique of our own gate: it should
+  require a **minimum margin** (e.g. +0.005) or a statistical test, otherwise production churns on noise.
+- The committed DVC pipeline still describes the 50-epoch baseline (`dvc metrics show` → 0.907).
+  **The registry, not git, decides what's served.** That's normal: git versions the *recipe*,
+  the registry versions the *deployed artifact*.
+
 **Rollback:** `python -m src.models.promote --rollback 1` moves `@production` back to version 1,
 then `POST /reload-model` makes the API serve it. No retraining and no redeploy.
 
@@ -361,17 +384,32 @@ So we monitor the input distribution: **data drift**.
    plus the clip's overall energy mean and std. That turns images into a table Evidently can test.
 2. **Reference** = 2000 random training clips. **Current** = API requests from the log, or a
    simulated batch.
-3. Evidently's `DataDriftPreset` runs a **statistical test on each column**: Wasserstein distance
-   when there are more than 1000 rows, Kolmogorov–Smirnov below that. A column has drifted if
-   the distributions differ significantly.
+3. Evidently's `DataDriftPreset` measures, for each column, the **normalized Wasserstein distance**
+   between reference and current: how far the distribution moved, in units of the reference's
+   standard deviation. A column has drifted if the distance is > **0.1**.
+   - **Why effect size and not a p-value (KS test)?** We tried KS first, and *clean* traffic was
+     flagged as drift: a sample with 6% silence instead of 10% shifted all bands slightly, and
+     with enough samples **any** tiny difference becomes "statistically significant". In production
+     you care about *how big* the shift is, not whether it's detectable.
 4. **Dataset drift** = at least 50% of the columns drifted (`monitoring.drift_share`).
 5. Output: `reports/drift_report.html` (interactive charts per feature, for humans) and
    `reports/drift_summary.json` (for the pipeline).
 6. If there are fewer than 50 requests, the check is skipped: too few samples to trust.
 
-**Simulating drift (for the demo):** the test set with **background noise** added. In our features,
-0 is the loudest point and -1 is 80 dB quieter. Noise fills in the quiet parts, so it **raises the
-floor** of the spectrogram. `--noise 0` should show no drift, and `--noise 0.5` should show drift.
+**Simulating drift (for the demo), measured tonight on real test clips through the API:**
+
+| Traffic (`scripts/simulate_traffic.py`) | Live accuracy | Drifted features | Verdict |
+|---|---|---|---|
+| clean (`--noise 0`) | 0.905 | 3% | No drift |
+| background noise `--noise 0.15` | 0.705 | 100% | **Drift** |
+| `--noise 0.3` | 0.440 | 100% | **Drift** |
+| concept drift (`--concept-drift`) | **0.34** | 6% | **No data drift**, but the accuracy check says *degraded* |
+
+The last row is the key insight: **concept drift is invisible to data-drift monitoring.** The
+inputs are unchanged and only the meaning changed, so only labels (`/feedback`) catch it.
+
+The noise is real background noise (running tap, dishes…) mixed into the audio. There's also a
+feature-space simulation for quick checks: `python -m src.monitoring.drift --source simulate --noise 0.5`.
 
 ### 11.4 Continuous training with Prefect (`orchestration/retrain_flow.py`)
 
@@ -399,8 +437,13 @@ its state (Completed / Failed / Retrying), logs, duration and parameters. `--ser
 attempts ("storage unreachable"). In the UI you'll see **Retrying → Retrying → Completed**, and the
 flow finishes normally.
 
+**What actually happened tonight (flow run `zircon-donkey` in the Prefect UI):** drift detected →
+`fetch_production_data` failed twice ("storage unreachable", simulated) and **succeeded on
+attempt 3** after 3 s and 5 s backoff → train (12 min) → evaluate → promote → **v2 registered
+but rejected**: "test F1 0.9066 does not beat the current production model (0.9066)".
+
 **Interesting behaviour to mention:** with no new labelled data and fixed seeds, the retrain
-reproduces the *same* model, and the champion/challenger gate **refuses to promote it**. That's
+reproduces the *same* model (identical F1), and the champion/challenger gate **refuses to promote it**. That's
 correct: retraining alone doesn't fix drift, **new data from the drifted distribution** does.
 The `simulate_new_production_data` task marks where that data would come in (e.g. from a labelling tool).
 
@@ -408,7 +451,7 @@ The `simulate_new_production_data` task marks where that data would come in (e.g
 
 **`ci-cd.yml`:**
 - **CI**, on every push and PR: install deps (CPU PyTorch), `dvc dag` (checks the pipeline file is
-  valid), `pytest` (23 tests), then build **both** Docker images.
+  valid), `pytest` (25 tests), then build **both** Docker images.
 - **CD**, on `main` only, after CI passes: build and push the inference image to **GitHub
   Container Registry**, tagged `latest` and with the commit SHA (an immutable, traceable version).
 
@@ -420,8 +463,8 @@ and upload the drift report and promotion decision as artifacts.
 all three because a model can go stale even when the code doesn't change.
 
 **Tests added:** promotion logic (6 tests), drift (6: summary shape, the noise simulation, *no*
-drift on the same distribution, drift on noisy data, the request log), API (5: health, predict,
-determinism, bad input → 400, malicious filename).
+drift on the same distribution, drift on noisy data, the request log), API (7: health, predict,
+determinism, bad input → 400, malicious filename, `/feedback`, `/metrics`).
 
 ### 11.6 Honest limitations of this part (good for the Q&A)
 
@@ -527,6 +570,8 @@ Good to raise yourself in a "limitations / next steps" slide. It shows you under
 
 ### Before the presentation (10 minutes before), in 4 PowerShell windows at the repo root
 
+0. **Reset the demo data** (tonight's test traffic is still logged, including the concept-drift run):
+   `Remove-Item data\production\*, reports\* -ErrorAction SilentlyContinue`
 1. **Monitoring stack:** start Docker Desktop, then `docker compose -f monitoring/docker-compose.yml up -d`
 2. **MLflow UI:** `.venv\Scripts\mlflow ui --backend-store-uri sqlite:///mlflow.db` → http://127.0.0.1:5000
 3. **Prefect UI:** `.venv\Scripts\prefect server start` → http://127.0.0.1:4200
@@ -551,8 +596,8 @@ In a 5th PowerShell window, run `.venv\Scripts\activate` first.
 - Open an experiment run → **System metrics** tab: CPU and RAM during training
 
 **4 · Model Registry:** MLflow UI → **Models** → `audio-kws-cnn`
-- Versions v1…vN, each with `status` approved/rejected and `decision_reason` tags
-- `@production` on the best model, `@challenger` on the newest
+- Versions v1–v6, each with `status` approved/rejected and `decision_reason` tags (table in 11.1)
+- `@production` on v5 (the best), `@challenger` on v6 (the newest)
 - Rollback demo: `python -m src.models.promote --rollback 1`, then `curl.exe -X POST http://127.0.0.1:8000/reload-model`
 
 **5 · Orchestration:** Prefect UI → **Flow Runs**
@@ -568,10 +613,10 @@ In a 5th PowerShell window, run `.venv\Scripts\activate` first.
 **8 · Monitoring:** Grafana dashboard open on screen, then in the 5th window:
 - `python scripts/simulate_traffic.py --n 200`: normal traffic. Request rate and latency move, live accuracy is about 0.9.
 - `python -m src.monitoring.drift --source api`: Evidently on real API traffic, then open `reports/drift_report.html`
-- `python scripts/simulate_traffic.py --n 200 --noise 0.6`: **data drift**. Confidence drops; rerun the drift check and the panel turns red.
+- `python scripts/simulate_traffic.py --n 200 --noise 0.2`: **data drift**. Confidence drops; rerun the drift check and the panel turns red.
 - `python scripts/simulate_traffic.py --n 200 --concept-drift`: **concept drift**. Inputs look normal, but live accuracy collapses and `ConceptDriftAccuracyDrop` fires in Prometheus → Alerts.
 
-**Have these numbers ready:** test accuracy 0.907, macro-F1 0.907, 94,410 parameters,
+**Have these numbers ready:** baseline test accuracy 0.907, macro-F1 0.907 (production v5: 0.9069), 94,410 parameters,
 17,498 / 3,749 / 3,749 split, worst class `unknown` (F1 0.82), best class `silence` (F1 0.99).
 
 ---

@@ -38,13 +38,16 @@ CONCEPT_SHIFT = {"go": "stop", "stop": "go", "up": "down", "down": "up", "on": "
 
 def noisy_clip(path: str, noise_files: list, level: float, sr: int, rng) -> bytes:
     y, _ = librosa.load(path, sr=sr, mono=True)
+    if len(y) > sr:  # long background-noise file ("silence" class): random 1 s window
+        start = rng.randint(0, len(y) - sr)
+        y = y[start:start + sr]
     y = np.pad(y, (0, max(0, sr - len(y))))[:sr]
     if level > 0 and noise_files:
         n, _ = librosa.load(rng.choice(noise_files), sr=sr, mono=True)
         start = rng.randint(0, len(n) - sr)
         noise = n[start:start + sr]
         # scale noise relative to the speech level
-        noise = noise / (np.abs(noise).max() + 1e-9) * np.abs(y).max() * level * 2
+        noise = noise / (np.abs(noise).max() + 1e-9) * np.abs(y).max() * level
         y = np.clip(y + noise, -1, 1)
     buf = io.BytesIO()
     sf.write(buf, y.astype(np.float32), sr, format="WAV")
@@ -65,7 +68,12 @@ def main():
     sr = params["features"]["sample_rate"]
     rng = random.Random(0)
     test = pd.read_csv(Path(params["data"]["raw_dir"]) / "manifest_test.csv")
-    test = test[test["label"] != "silence"].sample(n=a.n, replace=True, random_state=1)
+    # stratified: same share of every class (incl. silence) as in training, so clean
+    # traffic matches the training distribution and only --noise causes drift
+    per_class = max(1, a.n // test["label"].nunique())
+    test = (test.groupby("label", group_keys=False)
+                .apply(lambda g: g.sample(n=per_class, replace=True, random_state=1))
+                .sample(frac=1, random_state=1))
     noise_dir = next(Path(params["data"]["raw_dir"]).rglob("_background_noise_"), None)
     noise_files = [str(p) for p in noise_dir.glob("*.wav")] if noise_dir else []
 

@@ -61,6 +61,8 @@ monitoring:
   min_current_samples: 50                # don't judge drift on fewer requests than this
   current_window: 300                    # drift check uses the last N API requests
   drift_share: 0.5                       # dataset drift if >= 50% of feature columns drifted
+  stattest: "wasserstein"                # per-column test: normalised Wasserstein distance
+  stattest_threshold: 0.1                # column drifted if distance > 0.1 (effect size, not p-value)
   simulated_noise_level: 0.5             # strength of the simulated background-noise drift
   production_log: "data/production/requests.csv"
   feedback_log: "data/production/feedback.csv"   # true labels sent to /feedback

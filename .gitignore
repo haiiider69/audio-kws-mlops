@@ -32,3 +32,4 @@ mlartifacts/
 mlflow.db
 /data/production/
 /reports/
+/models/*.bak
