@@ -37,6 +37,7 @@ train:
   device: "cpu"                   # set to "cuda" if a GPU is available
   checkpoint_dir: "models"
   mlflow_experiment: "audio-kws"
+  run_info_file: "models/train_run.json"   # hands the MLflow run id to evaluate/promote
   augment: false                    # SpecAugment-lite, train split only
   freq_mask_bins: 4                # out of 32 mel bins
   time_mask_frames: 4              # out of 32 time frames
@@ -44,3 +45,28 @@ train:
 evaluate:
   metrics_file: "models/metrics.json"
   confusion_matrix_file: "models/confusion_matrix.png"
+
+mlflow:
+  tracking_uri: "sqlite:///mlflow.db"     # overridden by $MLFLOW_TRACKING_URI if set
+  registered_model_name: "audio-kws-cnn"
+  production_alias: "production"         # API serves models:/audio-kws-cnn@production
+
+promote:
+  min_test_f1: 0.85                      # quality gate: never promote below this
+  require_improvement: true              # champion/challenger: must beat current production
+  output_file: "models/promotion.json"
+
+monitoring:
+  reference_sample_size: 2000            # training rows used as the "normal" reference
+  min_current_samples: 50                # don't judge drift on fewer requests than this
+  current_window: 300                    # drift check uses the last N API requests
+  drift_share: 0.5                       # dataset drift if >= 50% of feature columns drifted
+  stattest: "wasserstein"                # per-column test: normalised Wasserstein distance
+  stattest_threshold: 0.1                # column drifted if distance > 0.1 (effect size, not p-value)
+  simulated_noise_level: 0.5             # strength of the simulated background-noise drift
+  production_log: "data/production/requests.csv"
+  feedback_log: "data/production/feedback.csv"   # true labels sent to /feedback
+  feedback_window: 200                   # live accuracy over the last N labelled predictions
+  min_feedback_samples: 30
+  max_accuracy_drop: 0.10                # concept drift alert if live acc < test acc - 0.10
+  report_dir: "reports"

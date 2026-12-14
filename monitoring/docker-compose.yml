@@ -1,0 +1,32 @@
+# Monitoring stack: Prometheus (scrapes the API's /metrics) + Grafana (dashboards).
+#
+# The API runs on the host (uvicorn on port 8000, with access to the MLflow
+# registry); Prometheus reaches it through host.docker.internal.
+#
+#   docker compose -f monitoring/docker-compose.yml up -d
+#   Prometheus: http://127.0.0.1:9090      Grafana: http://127.0.0.1:3000 (admin / admin)
+services:
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+    ports:
+      - "9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus

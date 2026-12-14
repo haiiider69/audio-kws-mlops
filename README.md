@@ -61,8 +61,8 @@ dvc remote add -d storage <your-remote-url>   # S3 / GCS / local path
 # 3. Run the full pipeline
 dvc repro
 
-# 4. Inspect experiments
-mlflow ui
+# 4. Inspect experiments and the model registry
+mlflow ui --backend-store-uri sqlite:///mlflow.db
 
 # 5. Serve the model
 uvicorn src.api.main:app --reload
@@ -78,10 +78,16 @@ uvicorn src.api.main:app --reload
 - [x] `dvc.yaml` — wires download → features → train → evaluate
 - [x] `orchestration/retrain_flow.py` — Prefect flow stub for simulated retraining
 - [x] Unit tests for feature extraction (shape, no-NaN) and the model forward pass
-- [ ] MLflow Model Registry promotion logic (Khaled)
-- [ ] FastAPI `/predict` wired to the registered model + Dockerfile.infer polish (Khaled)
-- [ ] GitHub Actions CI/CD/CT (Khaled)
-- [ ] EvidentlyAI drift monitoring + Prometheus/Grafana alerts (Khaled)
+
+## Current status (Khaled's part)
+
+- [x] MLflow Model Registry: `promote` DVC stage with a quality gate (test F1 >= 0.85) and
+      champion/challenger check; moves the `audio-kws-cnn@production` alias
+- [x] FastAPI serves `@production` from the registry (local checkpoint fallback),
+      `/model-info`, `/reload-model`, safe upload handling, request logging for monitoring
+- [x] EvidentlyAI data-drift check (`python -m src.monitoring.drift`) wired into the Prefect flow
+- [x] GitHub Actions: CI (tests + Docker builds), CD (inference image to GHCR), CT (weekly retrain)
+- [ ] Prometheus/Grafana metrics and alerts
 
 ## Keywords (v1)
 

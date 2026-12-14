@@ -5,6 +5,7 @@ everything (params, metrics, the model itself) to MLflow.
 Usage:
     python src/models/train.py
 """
+import json
 from pathlib import Path
 
 import mlflow
@@ -14,6 +15,7 @@ import torch.nn as nn
 import yaml
 from torch.utils.data import DataLoader, TensorDataset
 
+from src.config import setup_mlflow
 from src.models.model import build_model, count_parameters
 
 
@@ -121,8 +123,15 @@ def main():
         optimizer, T_max=train_cfg["epochs"]
     )
     
+    setup_mlflow(params)
     mlflow.set_experiment(train_cfg["mlflow_experiment"])
-    with mlflow.start_run():
+    m = params["model"]
+    run_name = (f"cnn{m['conv1_filters']}-{m['conv2_filters']}-{m['conv3_filters']}"
+                f"_lr{train_cfg['learning_rate']}_ep{train_cfg['epochs']}"
+                f"{'_aug' if train_cfg.get('augment') else ''}")
+    # log_system_metrics: MLflow samples CPU / RAM / disk / network every 10 s
+    # during training (system-level monitoring of the training job).
+    with mlflow.start_run(run_name=run_name, log_system_metrics=True) as run:
         mlflow.log_params({
             **{f"model.{k}": v for k, v in params["model"].items()},
             **{f"features.{k}": v for k, v in params["features"].items()},
@@ -131,6 +140,7 @@ def main():
         })
 
         best_val_acc = 0.0
+        best_path = checkpoint_dir / "best_model.pt"
         for epoch in range(1, train_cfg["epochs"] + 1):
             train_loss, train_acc = run_epoch(model, train_loader, criterion, optimizer, device)
             val_loss, val_acc = run_epoch(model, val_loader, criterion, None, device)
@@ -146,15 +156,24 @@ def main():
 
             if val_acc > best_val_acc:
                 best_val_acc = val_acc
-                best_path = checkpoint_dir / "best_model.pt"
                 torch.save(model.state_dict(), best_path)
 
         mlflow.log_metric("best_val_acc", best_val_acc)
-        input_example = next(iter(train_loader))[0][:1].numpy()
+
+        # Log the BEST checkpoint (the one evaluate.py tests and the API serves),
+        # not the weights from the last epoch.
+        model.load_state_dict(torch.load(best_path, map_location=device))
+        model.to("cpu").eval()
+        input_example = next(iter(val_loader))[0][:1].numpy()
         mlflow.pytorch.log_model(model, artifact_path="model", input_example=input_example)
-        print(f"Best val accuracy: {best_val_acc:.4f}. Checkpoint saved to {checkpoint_dir / 'best_model.pt'}")
-        # NOTE for Khaled: promote this run to the MLflow Model Registry here
-        # once we agree on a promotion threshold (e.g. best_val_acc > 0.85).
+
+        # evaluate.py logs test metrics into this same run, and promote.py
+        # registers this run's model, so hand them the run id.
+        run_info = {"run_id": run.info.run_id, "best_val_acc": best_val_acc}
+        with open(train_cfg["run_info_file"], "w") as f:
+            json.dump(run_info, f, indent=2)
+        print(f"Best val accuracy: {best_val_acc:.4f}. Checkpoint saved to {best_path}")
+        print(f"MLflow run id: {run.info.run_id}")
 
 
 if __name__ == "__main__":

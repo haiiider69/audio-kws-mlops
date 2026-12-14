@@ -2,12 +2,19 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
+# git: DVC needs a git repo to resolve the pipeline; libsndfile1: audio decoding
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libsndfile1 \
+    libsndfile1 git \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# CPU-only PyTorch wheels (~200 MB instead of ~2.5 GB of CUDA libraries)
+RUN pip install --no-cache-dir torch==2.3.1 torchaudio==2.3.1 \
+        --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-cache-dir -r requirements.txt
+
+# the repo is often bind-mounted with a different owner than the container user
+RUN git config --global --add safe.directory /app
 
 COPY . .
 
